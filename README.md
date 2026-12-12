@@ -1,56 +1,71 @@
-# Welcome to your Expo app 👋
+# Ramble
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Talk messy, get it sorted. Record a ramble; get a transcript, up to three summary lines and to-dos,
+each linked to the second you said it. The plan and the reasoning behind it are in [SPEC.md](SPEC.md).
 
-## Get started
+## How it fits together
 
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```
+Phone (Expo)                                   Supabase
+  record → SQLite (source of truth)
+  upload m4a ────────────────────────────────▶ audio-temp/{user}/{note}.m4a  (private, temporary)
+  POST /process ─────────────────────────────▶ Edge Function: Deepgram → Claude → receipts check
+  poll jobs row ◀──────────────────────────── jobs (result kept 7 days, audio deleted at once)
+  save segments, summary, to-dos to SQLite
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+- `src/hooks/use-ramble-recorder.ts`: recording, waveform, pause, interruptions, 20-minute cap
+- `src/lib/queue.ts`: the offline queue (upload, start job, poll, save; retries with backoff)
+- `supabase/functions/process/`: the server pipeline
+- `supabase/functions/_shared/receipts.ts`: drops any to-do whose quote isn't in the transcript
+- `eval/`: 25 labelled rambles and the scoring script
 
-### Other setup steps
+## Run the app
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+```bash
+npm install
+npx expo run:ios       # or: npx expo run:android  (needs Android Studio or a phone)
+```
 
-## Learn more
+Without a server the app still records and plays notes; they wait in the queue until the server is set up.
 
-To learn more about developing your project with Expo, look at the following resources:
+## Set up the server
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+You need accounts at [Supabase](https://supabase.com), [Deepgram](https://deepgram.com) and the
+[Claude Console](https://platform.claude.com).
 
-## Join the community
+1. Create a Supabase project. In the Authentication settings, turn on **anonymous sign-ins**.
+2. Link and push the database (jobs table, private audio bucket, policies, nightly clean-up):
+   ```bash
+   supabase login
+   supabase link --project-ref <your-project-ref>
+   supabase db push
+   ```
+3. Add the server secrets and deploy the function:
+   ```bash
+   cp supabase/functions/.env.example supabase/functions/.env   # then fill it in
+   supabase secrets set --env-file supabase/functions/.env
+   supabase functions deploy process
+   ```
+4. Point the app at the project: `cp .env.example .env.local`, fill in the URL and publishable key, restart `npx expo start`.
 
-Join our community of developers creating universal apps.
+## Tests and checks
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```bash
+npm test             # recording rules, queue rules, receipts, dates, request validation
+npm run typecheck    # app and server code
+npx expo lint
+```
+
+## Eval
+
+`eval/rambles.json` has 25 rambles with hand-labelled to-dos (today is fixed at Fri 11 Dec 2026).
+
+```bash
+ant auth login       # or export ANTHROPIC_API_KEY=...
+npm run eval                       # Claude Sonnet 5.5
+npm run eval -- claude-haiku-5-5   # compare
+```
+
+It prints precision, recall, due-date accuracy, how many to-dos the receipts check dropped, and the
+cost, and saves the full output to `eval/results/`. Each run costs a few cents.

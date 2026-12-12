@@ -1,0 +1,229 @@
+{
+  "today": "2026-12-11",
+  "time_zone": "Europe/London",
+  "note": "Today is Friday 11 December 2026. Labels list only things the speaker commits to doing. A due date is labelled only when it is unambiguous.",
+  "rambles": [
+    {
+      "id": "01-deck",
+      "segments": [
+        "Okay so this week has been a lot.",
+        "I need to send Priya the revised deck by Monday.",
+        "Maybe I should redo the pricing slide, not sure, we'll see.",
+        "The demo went fine though, people liked the new onboarding."
+      ],
+      "todos": [{ "text": "Send Priya the revised deck", "due_date": "2026-12-14" }]
+    },
+    {
+      "id": "02-book-idea",
+      "segments": [
+        "I keep thinking about that idea for a book about night trains.",
+        "Like each chapter is one journey, one city.",
+        "It's probably never going to happen but I like the shape of it."
+      ],
+      "todos": []
+    },
+    {
+      "id": "03-errands",
+      "segments": [
+        "Right, on the way home I have to pick up milk and eggs.",
+        "And remind me to book the dentist, the tooth is still bugging me."
+      ],
+      "todos": [{ "text": "Pick up milk and eggs" }, { "text": "Book the dentist" }]
+    },
+    {
+      "id": "04-other-people",
+      "segments": [
+        "So the plan is Sam is going to handle the invoices this month.",
+        "Jo said she'd email the client about the delay.",
+        "And I'll review Sam's invoices tomorrow before they go out."
+      ],
+      "todos": [{ "text": "Review Sam's invoices", "due_date": "2026-12-12" }]
+    },
+    {
+      "id": "05-wishes",
+      "segments": [
+        "It would be nice to learn Spanish properly someday.",
+        "Or maybe a pottery class, something with my hands.",
+        "Anyway, just thinking out loud."
+      ],
+      "todos": []
+    },
+    {
+      "id": "06-student",
+      "segments": [
+        "Okay uni stuff.",
+        "I need to finish the lab report by the 20th.",
+        "And I have to email Professor Lee about the extension today, actually today.",
+        "The group project is mostly fine, Kai's got the slides."
+      ],
+      "todos": [
+        { "text": "Finish the lab report", "due_date": "2026-12-20" },
+        { "text": "Email Professor Lee about the extension", "due_date": "2026-12-11" }
+      ]
+    },
+    {
+      "id": "07-launch",
+      "segments": [
+        "We decided to push the launch to January, which honestly is a relief.",
+        "I'm going to write the changelog this weekend.",
+        "Need to ask Marco for the final logo files too.",
+        "Pricing stays the same for now."
+      ],
+      "todos": [{ "text": "Write the changelog" }, { "text": "Ask Marco for the final logo files" }]
+    },
+    {
+      "id": "08-knee",
+      "segments": [
+        "My knee has been bad since the long run on Sunday.",
+        "I'll book a physio appointment, it's not getting better on its own."
+      ],
+      "todos": [{ "text": "Book a physio appointment" }]
+    },
+    {
+      "id": "09-negation",
+      "segments": [
+        "Good news, I don't need to call the bank anymore, they sorted the card.",
+        "But I do need to cancel the old gym membership before the end of the month."
+      ],
+      "todos": [{ "text": "Cancel the old gym membership", "due_date": "2026-12-31" }]
+    },
+    {
+      "id": "10-already-done",
+      "segments": [
+        "Quick update for future me.",
+        "I already sent the contract to Dana this morning.",
+        "And I paid the electricity bill yesterday, so that's done."
+      ],
+      "todos": []
+    },
+    {
+      "id": "11-three-things",
+      "segments": [
+        "Okay, three things.",
+        "Renew my passport, it runs out in March.",
+        "Reply to Tom about the wedding by tomorrow.",
+        "And buy a birthday present for Mum before Sunday."
+      ],
+      "todos": [
+        { "text": "Renew my passport" },
+        { "text": "Reply to Tom about the wedding", "due_date": "2026-12-12" },
+        { "text": "Buy a birthday present for Mum", "due_date": "2026-12-13" }
+      ]
+    },
+    {
+      "id": "12-conditional",
+      "segments": [
+        "If it rains on Saturday I might clean out the garage.",
+        "Or I might just stay in and read, depends on the mood."
+      ],
+      "todos": []
+    },
+    {
+      "id": "13-engineer",
+      "segments": [
+        "So the flaky test is definitely in the payments module.",
+        "I need to add a retry around the webhook call.",
+        "Also I have to update the on-call doc before Monday's handover.",
+        "The rest of the sprint looks okay."
+      ],
+      "todos": [
+        { "text": "Add a retry around the webhook call" },
+        { "text": "Update the on-call doc", "due_date": "2026-12-14" }
+      ]
+    },
+    {
+      "id": "14-buried",
+      "segments": [
+        "I've been thinking a lot about whether to move cities next year.",
+        "The rent here is silly but my friends are here and the job's good.",
+        "I don't know, I'll keep thinking about it, no rush.",
+        "Oh and I must text Aisha back about Saturday.",
+        "Anyway, that's the brain dump."
+      ],
+      "todos": [{ "text": "Text Aisha back about Saturday" }]
+    },
+    {
+      "id": "15-promised",
+      "segments": [
+        "Mia asked me to look over her CV and I said I would.",
+        "So I need to do that by Wednesday."
+      ],
+      "todos": [{ "text": "Look over Mia's CV", "due_date": "2026-12-16" }]
+    },
+    {
+      "id": "16-remind-me",
+      "segments": ["Remind me to water the plants tomorrow morning, they're looking sad."],
+      "todos": [{ "text": "Water the plants", "due_date": "2026-12-12" }]
+    },
+    {
+      "id": "17-decision",
+      "segments": [
+        "I've decided to stop using the old notes app.",
+        "Everything goes in here now, that's the rule."
+      ],
+      "todos": []
+    },
+    {
+      "id": "18-team",
+      "segments": [
+        "In the retro we agreed we should all write more tests.",
+        "I'll set up the CI job for coverage today."
+      ],
+      "todos": [{ "text": "Set up the CI job for coverage", "due_date": "2026-12-11" }]
+    },
+    {
+      "id": "19-changed-mind",
+      "segments": [
+        "I was going to call Ben about the flat.",
+        "Actually no, I'll just email him instead, easier to explain in writing."
+      ],
+      "todos": [{ "text": "Email Ben about the flat" }]
+    },
+    {
+      "id": "20-batteries",
+      "segments": [
+        "The smoke alarm keeps chirping.",
+        "I need to get batteries for it, it's driving me mad."
+      ],
+      "todos": [{ "text": "Get batteries for the smoke alarm" }]
+    },
+    {
+      "id": "21-dad",
+      "segments": [
+        "Dad wants to repaint the fence in spring.",
+        "He'll probably need help but he hasn't asked yet."
+      ],
+      "todos": []
+    },
+    {
+      "id": "22-grant",
+      "segments": [
+        "The grant application is due in a couple of weeks.",
+        "So I need to send the draft to Ruth by the 18th so she has time to comment."
+      ],
+      "todos": [{ "text": "Send the draft to Ruth", "due_date": "2026-12-18" }]
+    },
+    {
+      "id": "23-note-to-self",
+      "segments": ["Note to self, back up the laptop tonight before the update."],
+      "todos": [{ "text": "Back up the laptop", "due_date": "2026-12-11" }]
+    },
+    {
+      "id": "24-insurance",
+      "segments": [
+        "Gotta renew the car insurance before it runs out on the 2nd of January.",
+        "Last year I nearly forgot."
+      ],
+      "todos": [{ "text": "Renew the car insurance" }]
+    },
+    {
+      "id": "25-climbing",
+      "segments": [
+        "Maybe I'll try that new climbing gym this month.",
+        "Might ask Leo if he wants to come.",
+        "But I definitely need to return the library books tomorrow."
+      ],
+      "todos": [{ "text": "Return the library books", "due_date": "2026-12-12" }]
+    }
+  ]
+}
