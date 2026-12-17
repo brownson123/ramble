@@ -22,6 +22,7 @@
     "node_modules",
     "**/*.test.ts",
     "supabase",
-    "eval"
+    "eval",
+    "e2e"
   ]
 }

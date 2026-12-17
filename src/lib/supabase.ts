@@ -30,3 +30,13 @@ export async function ensureUserId(): Promise<string> {
   if (error || !signedIn.user) throw error ?? new Error('Anonymous sign-in failed');
   return signedIn.user.id;
 }
+
+// Deletes this install's uploads, results and anonymous account. The next note starts a fresh account.
+export async function forgetServerData() {
+  if (!supabase) return;
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) return;
+  const { error } = await supabase.functions.invoke('forget', { method: 'POST' });
+  if (error) throw error;
+  await supabase.auth.signOut({ scope: 'local' });
+}

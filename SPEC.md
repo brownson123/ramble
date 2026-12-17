@@ -92,7 +92,7 @@ The original says to force output through a single tool. Claude Sonnet 5.5 rejec
 | **Privacy** | | | |
 | 48 | Row-level security, signed URLs, delete everything, delete audio after transcription | **Keep, simpler** | Deleting server audio after transcription becomes the default, not a setting, because the phone keeps its own copy. "Delete everything" wipes the phone's database and recordings plus any server jobs. The privacy page names Deepgram and Anthropic as processors. |
 | **Naming** | | | |
-| 49 | "Ramble" | **Check** | Search the App Store and Play Store before you design the icon. The name can stay in the repo either way. |
+| 49 | "Ramble" | **Taken; pick another before release** | Checked 2026-12-17: the App Store already has "Ramble: Voice Notes", "Ramble: Talk to Text Notes" and "Ramble: Voice Notes for Watch". The name can stay in the repo until then. |
 
 ---
 
@@ -129,7 +129,7 @@ The original says to force output through a single tool. Claude Sonnet 5.5 rejec
 | **Home** (tab) | Capture and find notes | Big record button, waveform and timer while recording, search box, feed of notes, each showing a status badge while it processes |
 | **Note** | Read and check | Processing state, then the reveal. Summary / To-dos / Transcript tabs, mini player pinned at the bottom. Tapping a line plays from that moment, and the transcript highlights each word as it's spoken. |
 | **Inbox** (tab) | Act on to-dos | Today / Upcoming / Someday. Swipe right to complete, swipe left to snooze until tomorrow. A chip shows which note each to-do came from. |
-| **Settings** | Trust and control | Delete everything, privacy page, version. Data export comes in Phase 2. |
+| **Settings** (gear on Home) | Trust and control | Delete everything, privacy page, the `ramble://record` link, version. Data export comes in Phase 2. |
 
 ### 3. Capture
 
@@ -141,7 +141,15 @@ The original says to force output through a single tool. Claude Sonnet 5.5 rejec
 - Interruptions (a phone call, headphones unplugged, Bluetooth dropping): pause automatically, save what's recorded so far, and show a "Paused — tap to resume" state.
 - Opening `ramble://record` launches the app and starts recording straight away.
 
-**Week-1 test:** kill the app mid-recording on iOS and Android. If the file can't be played afterwards, choose between recording in chunks and a file format that survives being cut off, and add it to week 1.
+**Crash test (2026-12-17):** writing audio with Apple's encoder and killing the writer at 100 s showed:
+
+| Format | After a kill | Seeking to 140 s plays |
+|---|---|---|
+| `.m4a` | unreadable, everything lost | 140.00 s |
+| `.aac` (raw stream) | readable | 120.43 s, because players guess its length |
+| `.aac` repackaged as `.m4a` | readable, all 100 s kept | 140.00 s |
+
+**Decision:** no chunks. Record raw `.aac`, then repackage it as `.m4a` when you tap stop (`src/lib/aac.ts`, about 5 ms for 3 minutes of audio). If the app died, the same step runs at the next launch. Still to do: kill the real app mid-recording on a physical iPhone and Android phone.
 
 ### 4. Pipeline
 
@@ -163,7 +171,7 @@ status=done → reveal animation
                                           jobs deleted after 7 days
 ```
 
-**Queue:** each note's state is one of `recorded` → `uploading` → `transcribing` → `extracting` → `done`, or `failed`. A failed note stores a reason the user can read. Automatic retries back off at 2 s, 10 s, 60 s and 5 min, then wait for the user to tap retry. Network changes and the app returning to the foreground restart the queue. Every request carries the note's ID, so a retry never charges twice.
+**Queue:** each note's state is one of `recorded` → `uploading` → `transcribing` → `extracting` → `done`, or `failed`. A failed note stores a reason the user can read. Automatic retries back off at 2 s, 10 s, 60 s and 5 min, then wait for the user to tap retry. Being offline doesn't use up retries. A job stuck for 10 minutes is marked failed by the database, so it gets retried. Network changes and the app returning to the foreground restart the queue. Every request carries the note's ID, so a retry never charges twice.
 
 **Limits:** 60 minutes of audio per user in any rolling 24 hours, counted from the `jobs` table (rolling, so the server never needs the user's time zone; changed from "resets at midnight" during the build). Going over returns `daily_limit`; the app says so and retries later with backoff.
 
@@ -231,7 +239,7 @@ status=done → reveal animation
 |---|---|
 | `jobs` | `note_id` (primary key), `user_id`, `status`, `error`, `result` (JSON), `audio_seconds`, `input_tokens`, `output_tokens`, `cost_usd`, `dropped_todos`, `created_at` |
 
-Row-level security: users can read only their own jobs. A scheduled clean-up deletes jobs older than 7 days. The audio bucket is private, and files are deleted right after transcription.
+Row-level security: users can read only their own jobs. A scheduled clean-up deletes jobs older than 7 days. The audio bucket is private, and files are deleted right after transcription, or when a job fails (a retry uploads again). Deepgram is told not to keep the audio for training (`mip_opt_out`). "Delete everything" calls the `forget` function, which removes the user's uploads, jobs and anonymous account.
 
 ### 7. Stack
 

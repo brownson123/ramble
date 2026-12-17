@@ -8,30 +8,24 @@ import {
   useAudioRecorder,
   type RecordingOptions,
 } from 'expo-audio';
-import { File, Paths } from 'expo-file-system';
+import { File } from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
-import { db } from '@/db/client';
-import { notes } from '@/db/schema';
 import { kickQueue } from '@/lib/queue';
-import {
-  MAX_DURATION_MS,
-  meterToLevel,
-  shouldKeep,
-  toRelativePath,
-} from '@/lib/recording-rules';
+import { MAX_DURATION_MS, meterToLevel } from '@/lib/recording-rules';
+import { saveRecording } from '@/lib/recordings';
 
 // Mono AAC at 64 kbps: about 0.5 MB a minute, plenty for speech.
 const OPTIONS: RecordingOptions = {
-  extension: '.m4a',
+  extension: '.aac', // survives a crash mid-recording; see lib/recordings.ts
   sampleRate: 44100,
   numberOfChannels: 1,
   bitRate: 64000,
   isMeteringEnabled: true,
   directory: 'document', // the cache directory can be wiped by the OS
-  android: { outputFormat: 'mpeg4', audioEncoder: 'aac' },
+  android: { outputFormat: 'aac_adts', audioEncoder: 'aac' },
   ios: { outputFormat: IOSOutputFormat.MPEG4AAC, audioQuality: AudioQuality.MEDIUM },
   web: { mimeType: 'audio/webm', bitsPerSecond: 64000 },
 };
@@ -40,7 +34,7 @@ const WAVEFORM_BARS = 48;
 
 export type RecorderMode = 'idle' | 'recording' | 'paused' | 'interrupted' | 'saving';
 
-export function useRambleRecorder() {
+export function useRambleRecorder(onSaved: (noteId: string) => void) {
   const recorder = useAudioRecorder(OPTIONS);
   const [mode, setMode] = useState<RecorderMode>('idle');
   const [durationMs, setDurationMs] = useState(0);
@@ -112,21 +106,14 @@ export function useRambleRecorder() {
       setError('The recording could not be saved.');
       return;
     }
-    if (!shouldKeep(durationMs)) {
-      new File(uri).delete();
-      return;
-    }
     try {
-      await db.insert(notes).values({
-        id,
-        createdAt: new Date(),
-        durationMs,
-        audioPath: toRelativePath(uri, Paths.document.uri),
-      });
+      const saved = saveRecording(new File(uri), new Date(), durationMs);
+      if (!saved) return;
       kickQueue();
+      onSaved(saved);
     } catch (e) {
-      // The audio file stays on disk, so nothing is lost.
-      setError(`Saved the audio, but couldn't add the note: ${message(e)}`);
+      // The audio stays on disk and is picked up the next time the app opens.
+      setError(`Couldn't add the note yet: ${message(e)}. Ramble will try again next time you open it.`);
     }
   }
 

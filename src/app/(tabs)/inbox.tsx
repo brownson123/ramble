@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { setTodoDone, TodoCheck } from '@/components/todo-check';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Spacing, type ThemeColor } from '@/constants/theme';
 import { db } from '@/db/client';
 import { notes, todos, type Todo } from '@/db/schema';
 import { useTheme } from '@/hooks/use-theme';
@@ -96,11 +96,11 @@ function InboxRow({ todo, today }: { todo: Row; today: string }) {
       rightThreshold={80}
       renderLeftActions={(_progress, t) => {
         translation.current = t;
-        return <Action label="Done" color={theme.record} align="flex-start" />;
+        return <Action label="Done" color={theme.record} textColor="onRecord" align="flex-start" />;
       }}
       renderRightActions={(_progress, t) => {
         translation.current = t;
-        return <Action label="Tomorrow" color={theme.textSecondary} align="flex-end" />;
+        return <Action label="Tomorrow" color={theme.textSecondary} textColor="background" align="flex-end" />;
       }}
       onSwipeableOpen={() => {
         // Positive translation = row dragged right = the "Done" panel is showing.
@@ -108,16 +108,8 @@ function InboxRow({ todo, today }: { todo: Row; today: string }) {
         else snooze(todo.id, today);
         swipeable.current?.close();
       }}>
-      <View
-        style={[styles.row, { backgroundColor: theme.backgroundElement }]}
-        accessibilityActions={[
-          { name: 'done', label: 'Mark done' },
-          { name: 'snooze', label: 'Snooze until tomorrow' },
-        ]}
-        onAccessibilityAction={(e) =>
-          e.nativeEvent.actionName === 'done' ? setTodoDone(todo.id, true) : snooze(todo.id, today)
-        }>
-        <TodoCheck todo={todo} />
+      <View style={[styles.row, { backgroundColor: theme.backgroundElement }]}>
+        <TodoCheck todo={todo} onSnooze={() => snooze(todo.id, today)} />
         <View style={styles.rowText}>
           <ThemedText>{todo.text}</ThemedText>
           <View style={styles.meta}>
@@ -143,10 +135,24 @@ function InboxRow({ todo, today }: { todo: Row; today: string }) {
   );
 }
 
-function Action({ label, color, align }: { label: string; color: string; align: 'flex-start' | 'flex-end' }) {
+function Action({
+  label,
+  color,
+  textColor,
+  align,
+}: {
+  label: string;
+  color: string;
+  textColor: ThemeColor;
+  align: 'flex-start' | 'flex-end';
+}) {
   return (
-    <View style={[styles.action, { backgroundColor: color, alignItems: align }]}>
-      <ThemedText type="smallBold" style={{ color: '#fff' }}>
+    // Always mounted behind the row, so hide it or it's read out for every to-do.
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.action, { backgroundColor: color, alignItems: align }]}>
+      <ThemedText type="smallBold" themeColor={textColor}>
         {label}
       </ThemedText>
     </View>
@@ -171,7 +177,7 @@ const styles = StyleSheet.create({
     borderRadius: Spacing.three,
   },
   rowText: { flex: 1, gap: Spacing.one },
-  meta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
   chip: {
     flexShrink: 1,
     paddingHorizontal: Spacing.two,

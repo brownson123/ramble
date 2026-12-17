@@ -1,14 +1,18 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useAudioPlayer, useAudioPlayerStatus, type AudioPlayer } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
+import * as Haptics from 'expo-haptics';
 import { Stack, useLocalSearchParams } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TodoCheck } from '@/components/todo-check';
+import { TypeOut } from '@/components/type-out';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { db } from '@/db/client';
 import { notes, segments, summaryPoints, todos, type Note, type Segment } from '@/db/schema';
@@ -16,6 +20,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { dueLabel, STATUS_LABEL } from '@/lib/labels';
 import { retryNote } from '@/lib/queue';
 import { formatDuration } from '@/lib/recording-rules';
+import { shareText } from '@/lib/share-text';
 
 type Tab = 'summary' | 'todos' | 'transcript';
 
@@ -26,9 +31,49 @@ export default function NoteScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <Stack.Screen options={{ title: note?.title ?? 'Untitled ramble' }} />
+      <Stack.Screen
+        options={{
+          title: note?.title ?? 'Untitled ramble',
+          headerRight: note?.status === 'done' ? () => <ShareButton note={note} /> : undefined,
+        }}
+      />
       {note && <NoteBody note={note} />}
     </ThemedView>
+  );
+}
+
+function ShareButton({ note }: { note: Note }) {
+  const theme = useTheme();
+  function share() {
+    const todoRows = db.select().from(todos).where(eq(todos.noteId, note.id)).orderBy(asc(todos.idx)).all();
+    const message = shareText({
+      title: note.title,
+      summary: db
+        .select()
+        .from(summaryPoints)
+        .where(eq(summaryPoints.noteId, note.id))
+        .orderBy(asc(summaryPoints.idx))
+        .all()
+        .map((p) => p.text),
+      todos: todoRows.map((t) => ({ ...t, done: !!t.doneAt })),
+      transcript: db
+        .select()
+        .from(segments)
+        .where(eq(segments.noteId, note.id))
+        .orderBy(asc(segments.idx))
+        .all()
+        .map((s) => s.text),
+    });
+    Share.share({ message }).catch(() => {}); // closing the sheet isn't an error worth showing
+  }
+  return (
+    <Pressable onPress={share} hitSlop={12} accessibilityRole="button" accessibilityLabel="Share this note">
+      <SymbolView
+        name={{ ios: 'square.and.arrow.up', android: 'share', web: 'share' }}
+        tintColor={theme.text}
+        size={22}
+      />
+    </Pressable>
   );
 }
 
@@ -39,11 +84,23 @@ function NoteBody({ note }: { note: Note }) {
   const [tab, setTab] = useState<Tab>('summary');
   const [jumpTo, setJumpTo] = useState<{ ms: number } | null>(null);
 
+  // Animate the result in only if it arrives while you're watching, and only the first time it's shown.
+  const [watching, setWatching] = useState(note.status !== 'done');
+  const reveal = watching && note.status === 'done';
+  useEffect(() => {
+    if (reveal) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  }, [reveal]);
+
+  function changeTab(next: Tab) {
+    setTab(next);
+    if (tab === 'transcript' || next === 'summary') setWatching(false);
+  }
+
   // Tapping a summary line, to-do or transcript line plays from that moment and shows the transcript.
   function playFrom(ms: number) {
     player.seekTo(ms / 1000);
     player.play();
-    setTab('transcript');
+    changeTab('transcript');
     setJumpTo({ ms });
   }
 
@@ -55,17 +112,19 @@ function NoteBody({ note }: { note: Note }) {
       {note.status === 'done' ? (
         <>
           {note.notice && <Notice notice={note.notice} />}
-          <Tabs tab={tab} onChange={setTab} />
+          <Tabs tab={tab} onChange={changeTab} />
           <View style={styles.tabBody}>
-            {tab === 'summary' && <SummaryTab noteId={note.id} onPlay={playFrom} />}
-            {tab === 'todos' && <TodosTab noteId={note.id} onPlay={playFrom} />}
+            {tab === 'summary' && <SummaryTab noteId={note.id} reveal={reveal} onPlay={playFrom} />}
+            {tab === 'todos' && <TodosTab noteId={note.id} reveal={reveal} onPlay={playFrom} />}
             {tab === 'transcript' && (
-              <TranscriptTab
-                noteId={note.id}
-                currentMs={status.currentTime * 1000}
-                jumpTo={jumpTo}
-                onPlay={playFrom}
-              />
+              <Animated.View entering={reveal ? FadeIn.duration(600) : undefined} style={styles.tabBody}>
+                <TranscriptTab
+                  noteId={note.id}
+                  currentMs={status.currentTime * 1000}
+                  jumpTo={jumpTo}
+                  onPlay={playFrom}
+                />
+              </Animated.View>
             )}
           </View>
         </>
@@ -91,6 +150,7 @@ function Processing({ note }: { note: Note }) {
       {stages.map((s, i) => (
         <ThemedText
           key={s}
+          accessibilityLabel={`${STATUS_LABEL[s]} ${i < current ? 'Done' : i === current ? 'In progress' : 'Waiting'}`}
           themeColor={i === current ? 'text' : 'textSecondary'}
           style={{ opacity: current === -1 || i <= current ? 1 : 0.5 }}>
           {i < current ? '✓ ' : i === current ? '● ' : '○ '}
@@ -147,7 +207,10 @@ function Tabs({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => void }) {
           accessibilityRole="tab"
           accessibilityState={{ selected: tab === key }}
           style={[styles.tab, tab === key && { backgroundColor: theme.background }]}>
-          <ThemedText type="smallBold" themeColor={tab === key ? 'text' : 'textSecondary'}>
+          <ThemedText
+            type="smallBold"
+            maxFontSizeMultiplier={1.3} // any bigger and “Transcript” splits across lines
+            themeColor={tab === key ? 'text' : 'textSecondary'}>
             {label}
           </ThemedText>
         </Pressable>
@@ -164,22 +227,22 @@ function TimeChip({ ms }: { ms: number }) {
   );
 }
 
-function SummaryTab({ noteId, onPlay }: { noteId: string; onPlay: (ms: number) => void }) {
+function SummaryTab({ noteId, reveal, onPlay }: { noteId: string; reveal: boolean; onPlay: (ms: number) => void }) {
   const theme = useTheme();
-  const { data } = useLiveQuery(
+  const { data, updatedAt } = useLiveQuery(
     db.select().from(summaryPoints).where(eq(summaryPoints.noteId, noteId)).orderBy(asc(summaryPoints.idx)),
   );
-  if (data.length === 0) return <Empty text="No summary for this note." />;
+  if (data.length === 0) return updatedAt ? <Empty text="No summary for this note." /> : null;
   return (
     <ScrollView contentContainerStyle={styles.list}>
-      {data.map((p) => (
+      {data.map((p, i) => (
         <Pressable
           key={p.idx}
           onPress={() => onPlay(p.startMs)}
           accessibilityRole="button"
           accessibilityHint="Plays the recording from here"
           style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
-          <ThemedText>{p.text}</ThemedText>
+          {reveal ? <TypeOut text={p.text} delayMs={i * 500} /> : <ThemedText>{p.text}</ThemedText>}
           <TimeChip ms={p.startMs} />
         </Pressable>
       ))}
@@ -187,16 +250,21 @@ function SummaryTab({ noteId, onPlay }: { noteId: string; onPlay: (ms: number) =
   );
 }
 
-function TodosTab({ noteId, onPlay }: { noteId: string; onPlay: (ms: number) => void }) {
+function TodosTab({ noteId, reveal, onPlay }: { noteId: string; reveal: boolean; onPlay: (ms: number) => void }) {
   const theme = useTheme();
-  const { data } = useLiveQuery(db.select().from(todos).where(and(eq(todos.noteId, noteId))).orderBy(asc(todos.idx)));
-  if (data.length === 0) return <Empty text="No to-dos in this ramble." />;
+  const { data, updatedAt } = useLiveQuery(
+    db.select().from(todos).where(eq(todos.noteId, noteId)).orderBy(asc(todos.idx)),
+  );
+  if (data.length === 0) return updatedAt ? <Empty text="No to-dos in this ramble." /> : null;
   return (
     <ScrollView contentContainerStyle={styles.list}>
-      {data.map((t) => {
+      {data.map((t, i) => {
         const due = dueLabel(t.dueDate, t.duePhrase);
         return (
-          <View key={t.id} style={[styles.card, styles.todoRow, { backgroundColor: theme.backgroundElement }]}>
+          <Animated.View
+            key={t.id}
+            entering={reveal ? FadeInUp.delay(i * 120).springify() : undefined}
+            style={[styles.card, styles.todoRow, { backgroundColor: theme.backgroundElement }]}>
             <TodoCheck todo={t} />
             <Pressable
               style={styles.todoText}
@@ -221,7 +289,7 @@ function TodosTab({ noteId, onPlay }: { noteId: string; onPlay: (ms: number) => 
                 </View>
               </View>
             </Pressable>
-          </View>
+          </Animated.View>
         );
       })}
     </ScrollView>
@@ -239,7 +307,7 @@ function TranscriptTab({
   jumpTo: { ms: number } | null;
   onPlay: (ms: number) => void;
 }) {
-  const { data } = useLiveQuery(
+  const { data, updatedAt } = useLiveQuery(
     db.select().from(segments).where(eq(segments.noteId, noteId)).orderBy(asc(segments.idx)),
   );
   const list = useRef<FlatList<Segment>>(null);
@@ -253,7 +321,7 @@ function TranscriptTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jumpTo, hasData]);
 
-  if (data.length === 0) return <Empty text="No transcript for this note." />;
+  if (data.length === 0) return updatedAt ? <Empty text="No transcript for this note." /> : null;
   return (
     <FlatList
       ref={list}
@@ -297,7 +365,7 @@ function SegmentRow({
             key={i}
             style={
               i === activeWord
-                ? { backgroundColor: theme.record, color: '#fff', borderRadius: 3 }
+                ? { backgroundColor: theme.record, color: theme.onRecord, borderRadius: 3 }
                 : undefined
             }>
             {w.w}
@@ -345,7 +413,9 @@ function Player({
         accessibilityRole="button"
         accessibilityLabel={status.playing ? 'Pause' : 'Play'}
         style={[styles.playButton, { backgroundColor: theme.text }]}>
-        <ThemedText style={{ color: theme.background }}>{status.playing ? '❚❚' : '▶'}</ThemedText>
+        <ThemedText allowFontScaling={false} style={{ color: theme.background }}>
+          {status.playing ? '❚❚' : '▶'}
+        </ThemedText>
       </Pressable>
       <View style={styles.trackColumn}>
         <Pressable
@@ -388,11 +458,11 @@ const styles = StyleSheet.create({
   card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.one },
   todoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.three },
   todoText: { flex: 1, gap: Spacing.one },
-  meta: { flexDirection: 'row' },
+  meta: { flexDirection: 'row', flexWrap: 'wrap' },
   chipEnd: { marginLeft: 'auto' },
   segment: { flexDirection: 'row', gap: Spacing.three, paddingVertical: Spacing.one },
   segmentText: { flex: 1 },
-  processing: { gap: Spacing.two, paddingVertical: Spacing.three },
+  processing: { flex: 1, gap: Spacing.two, paddingVertical: Spacing.three },
   pill: {
     alignSelf: 'flex-start',
     paddingHorizontal: Spacing.four,

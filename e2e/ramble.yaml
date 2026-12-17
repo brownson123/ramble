@@ -1,0 +1,25 @@
+# The core loop, start to finish, against e2e/fake-server.ts. See "End-to-end test" in the README.
+appId: com.brownson.ramble
+---
+- launchApp:
+    clearState: true
+- tapOn: Use sample audio
+- extendedWaitUntil:
+    visible: My week is a mess and I owe Priya a new deck.
+    timeout: 20000
+- tapOn: To-dos
+- assertVisible: Send Priya the new deck
+- tapOn: Transcript
+- assertVisible: .*call the dentist tomorrow.*
+- back
+- tapOn: Inbox
+- assertVisible: Send Priya the new deck
+- swipe:
+    from:
+      text: Send Priya the new deck
+    direction: RIGHT
+- assertNotVisible: Send Priya the new deck
+- tapOn: Ramble
+- tapOn: Search your rambles
+- inputText: dentist
+- assertVisible: Busy week, too much on

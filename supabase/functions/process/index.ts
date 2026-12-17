@@ -24,13 +24,14 @@ const anthropic = new Anthropic(); // reads ANTHROPIC_API_KEY
 type Admin = any; // ctx.supabaseAdmin: a service-role supabase-js client
 
 Deno.serve(
-  withSupabase({ auth: 'user' }, async (req: Request, ctx: { userClaims: { id: string }; supabaseAdmin: Admin }) => {
+  withSupabase({ auth: 'user' }, async (req, ctx) => {
     if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
     const parsed = parseProcessRequest(await req.json().catch(() => null));
     if (!parsed.ok) return json({ error: parsed.error }, 400);
     const job = parsed.value;
-    const userId = ctx.userClaims.id;
-    const admin = ctx.supabaseAdmin;
+    const userId = ctx.userClaims!.id; // always set with auth: 'user'
+    const admin: Admin = ctx.supabaseAdmin;
+    const removeAudio = () => admin.storage.from(BUCKET).remove([`${userId}/${job.note_id}.m4a`]);
 
     const { data: existing, error: readError } = await admin
       .from('jobs')
@@ -39,7 +40,11 @@ Deno.serve(
       .maybeSingle();
     if (readError) return json({ error: 'db' }, 500);
     if (existing && existing.user_id !== userId) return json({ error: 'not_found' }, 404);
-    if (existing && existing.status !== 'failed') return json({ status: existing.status }, 202);
+    if (existing && existing.status !== 'failed') {
+      // Already transcribed, so the copy this retry just uploaded isn't needed.
+      if (existing.status !== 'transcribing') await removeAudio();
+      return json({ status: existing.status }, 202);
+    }
 
     // Daily limit over a rolling 24 hours, so a user's time zone doesn't matter.
     const since = new Date(Date.now() - 24 * 3600_000).toISOString();
@@ -47,10 +52,14 @@ Deno.serve(
       .from('jobs')
       .select('audio_seconds')
       .eq('user_id', userId)
+      .neq('note_id', job.note_id) // a retry doesn't count twice
       .gte('created_at', since);
     if (usageError) return json({ error: 'db' }, 500);
     const used = (recent ?? []).reduce((sum: number, r: { audio_seconds: number }) => sum + r.audio_seconds, 0);
-    if (used + job.duration_ms / 1000 > DAILY_AUDIO_SECONDS) return json({ error: 'daily_limit' }, 429);
+    if (used + job.duration_ms / 1000 > DAILY_AUDIO_SECONDS) {
+      await removeAudio(); // the phone uploads it again when it retries
+      return json({ error: 'daily_limit' }, 429);
+    }
 
     const row = {
       status: 'transcribing',
@@ -146,6 +155,8 @@ async function run(admin: Admin, userId: string, job: ProcessRequest) {
     });
   } catch (e) {
     console.error(`job ${job.note_id} failed`, e);
+    // Before marking it failed: the phone retries by uploading again, and that copy must not be deleted.
+    await admin.storage.from(BUCKET).remove([path]);
     await update({
       status: 'failed',
       error: e instanceof UserError ? e.message : "Couldn't process this note. It will retry.",
@@ -161,6 +172,7 @@ async function transcribe(audioUrl: string): Promise<DeepgramResponse> {
     utterances: 'true',
     filler_words: 'false', // hides "um" and "uh"
     language: 'en',
+    mip_opt_out: 'true', // otherwise Deepgram may keep audio to train its models
   });
   const res = await fetch(`https://api.deepgram.com/v1/listen?${params}`, {
     method: 'POST',

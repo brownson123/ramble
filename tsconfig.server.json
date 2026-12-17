@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["supabase/functions/_shared/**/*.ts", "eval/**/*.ts"]
+  "include": ["supabase/functions/_shared/**/*.ts", "eval/**/*.ts", "e2e/**/*.ts"]
 }

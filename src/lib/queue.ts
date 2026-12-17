@@ -5,13 +5,18 @@ import { FunctionsHttpError } from '@supabase/supabase-js';
 import { and, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import { randomUUID } from 'expo-crypto';
 import { File, Paths } from 'expo-file-system';
+import { getNetworkStateAsync } from 'expo-network';
+import Storage from 'expo-sqlite/kv-store';
 
 import { db } from '@/db/client';
 import { notes, segments, summaryPoints, todos, type Note, type Word } from '@/db/schema';
 import { localDate, retryDelay } from '@/lib/queue-rules';
-import { ensureUserId, supabase } from '@/lib/supabase';
+import { recordingFolders } from '@/lib/recordings';
+import { ensureUserId, forgetServerData, supabase } from '@/lib/supabase';
 
 const POLL_MS = 1500;
+const OFFLINE = "Offline. Ramble will carry on when you're back online.";
+const FORGET_KEY = 'forget-server-data';
 const ACTIVE = ['recorded', 'uploading', 'transcribing', 'extracting'] as const;
 
 type JobResult = {
@@ -29,7 +34,13 @@ type JobResult = {
 };
 
 // The server said this job failed; retrying starts again from the upload.
-class JobFailed extends Error {}
+class JobFailed extends Error {
+  retryInMs?: number; // overrides the usual backoff
+  constructor(message: string, retryInMs?: number) {
+    super(message);
+    this.retryInMs = retryInMs;
+  }
+}
 // Retrying won't help (the audio file is gone).
 class Permanent extends Error {}
 
@@ -50,6 +61,15 @@ export function retryNote(id: string) {
   kickQueue();
 }
 
+// Wipes the phone straight away. The server copy goes next, or as soon as the phone is back online.
+export async function deleteEverything() {
+  while (running) await new Promise((r) => setTimeout(r, 100)); // let a save in progress finish first
+  db.delete(notes).run(); // cascades to transcripts, summaries and to-dos
+  for (const folder of recordingFolders()) if (folder.exists) folder.delete();
+  Storage.setItemSync(FORGET_KEY, '1');
+  kickQueue();
+}
+
 let running = false;
 
 // Runs every note that's due once. Returns ms until it should run again, or null if nothing is waiting.
@@ -57,6 +77,13 @@ export async function processQueue(): Promise<number | null> {
   if (running) return POLL_MS;
   running = true;
   try {
+    if (supabase && Storage.getItemSync(FORGET_KEY)) {
+      // Don't hold up new notes if this fails: it's tried again on every run.
+      await forgetServerData().then(
+        () => Storage.removeItemSync(FORGET_KEY),
+        (e) => console.warn('forget', e),
+      );
+    }
     const pending = db
       .select()
       .from(notes)
@@ -66,6 +93,13 @@ export async function processQueue(): Promise<number | null> {
     if (!supabase) {
       for (const n of pending.filter((n) => !n.error)) {
         update(n.id, { error: 'Waiting for the server to be set up.' });
+      }
+      return null;
+    }
+    // Being offline isn't a failure: don't use up retries. The queue runs again when the network returns.
+    if ((await getNetworkStateAsync()).isConnected === false) {
+      for (const n of pending.filter((n) => n.status !== 'failed' && n.error !== OFFLINE)) {
+        update(n.id, { error: OFFLINE, nextAttemptAt: null });
       }
       return null;
     }
@@ -116,7 +150,7 @@ async function step(note: Note): Promise<boolean> {
     if (error instanceof FunctionsHttpError) {
       const body = await error.context.json().catch(() => ({}));
       if (body.error === 'daily_limit') {
-        throw new JobFailed("You've used your 60 minutes for the last 24 hours. Ramble will try again later.");
+        throw new JobFailed("You've reached today's recording limit. Ramble will try again in an hour.", 3600_000);
       }
       throw new JobFailed(`The server couldn't start this note (${body.error ?? error.context.status}).`);
     }
@@ -141,7 +175,10 @@ async function step(note: Note): Promise<boolean> {
     saveResult(note.id, job.result as JobResult);
     return false;
   }
-  if (job.status !== note.status) update(note.id, { status: job.status });
+  if (job.status !== note.status || note.error) {
+    // Keep `attempts`: resetting it here would let a note that always fails retry, and cost money, forever.
+    update(note.id, { status: job.status, error: null, nextAttemptAt: null });
+  }
   return true;
 }
 
@@ -206,7 +243,8 @@ function saveResult(noteId: string, result: JobResult) {
 // Records the failure and schedules the next try. Returns the delay, or null when the user must retry.
 function handleFailure(note: Note, e: unknown): number | null {
   const attempts = note.attempts + 1;
-  const delay = e instanceof Permanent ? null : retryDelay(attempts);
+  const custom = e instanceof JobFailed ? e.retryInMs : undefined;
+  const delay = e instanceof Permanent ? null : (custom ?? retryDelay(attempts));
   const nextAttemptAt = delay === null ? null : new Date(Date.now() + delay);
 
   if (e instanceof JobFailed || e instanceof Permanent) {
@@ -216,7 +254,7 @@ function handleFailure(note: Note, e: unknown): number | null {
     console.warn('queue', note.id, e);
     update(note.id, {
       status: note.status === 'uploading' ? 'recorded' : note.status,
-      error: delay === null ? "Couldn't reach the server. Tap Retry." : 'Offline. Ramble will retry.',
+      error: delay === null ? "Couldn't reach the server." : "Couldn't reach the server. Ramble will retry.",
       attempts,
       nextAttemptAt,
     });

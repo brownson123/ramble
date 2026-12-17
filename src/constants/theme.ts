@@ -14,7 +14,8 @@ export const Colors = {
     backgroundElement: '#F0F0F3',
     backgroundSelected: '#E0E1E6',
     textSecondary: '#60646C',
-    record: '#E5484D',
+    record: '#CE2C31', // dark enough to read as text (4.5:1 on every background)
+    onRecord: '#ffffff',
   },
   dark: {
     text: '#ffffff',
@@ -23,6 +24,7 @@ export const Colors = {
     backgroundSelected: '#2E3135',
     textSecondary: '#B0B4BA',
     record: '#FF6369',
+    onRecord: '#000000',
   },
 } as const;
 
