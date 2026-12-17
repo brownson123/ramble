@@ -19,7 +19,7 @@ flowchart LR
   queue -- upload --> bucket
   queue -- start job --> fn
   bucket --> fn
-  fn --> dg[Deepgram<br/>word timings] --> claude[Claude<br/>cites segments] --> receipts[Receipts check] --> jobs
+  fn --> dg[Deepgram<br/>word timings] --> llm[Gemini or Claude<br/>cites segments] --> receipts[Receipts check] --> jobs
   jobs -- poll --> queue
 ```
 
@@ -61,9 +61,14 @@ npm run start:fake
 
 ## Set up the server
 
-You need accounts at [Supabase](https://supabase.com), [Deepgram](https://deepgram.com) and the
-[Claude Console](https://platform.claude.com). Set a monthly spending limit on Deepgram and Claude: each install can
-process an hour of audio a day, and there's no overall cap.
+You need accounts at [Supabase](https://supabase.com), [Deepgram](https://deepgram.com), and either
+[Google AI Studio](https://aistudio.google.com/api-keys) or the [Claude Console](https://platform.claude.com). Set a
+monthly spending limit on anything paid: each install can process an hour of audio a day, and there's no overall cap.
+
+`SUMMARY_MODEL` picks who writes the summary and to-dos. `gemini-3.1-flash-lite` is free to test with, but on the free tier
+[Google may train on the transcripts and have people read them](https://ai.google.dev/gemini-api/docs/terms), and asks
+you not to send personal information. Use it for made-up rambles only. Google retires this model on 7 May 2027;
+`gemini-3.5-flash-lite` replaces it. Newer free models were too busy to use when tested (17 Dec 2026).
 
 1. Create a Supabase project. In the Authentication settings, turn on **anonymous sign-ins**.
 2. Link and push the database (jobs table, private audio bucket, policies, clean-up jobs):
@@ -106,18 +111,19 @@ The sample audio was made with the macOS `say` voice and is for development only
 ```bash
 ant auth login       # or export ANTHROPIC_API_KEY=...
 npm run eval                       # Claude Sonnet 5.5
+GEMINI_API_KEY=... npm run eval -- gemini-3.1-flash-lite
 npm run eval -- claude-haiku-5-5   # compare
 ```
 
 It prints precision, recall, due-date accuracy, how many to-dos the receipts check dropped, and the
-cost, and saves the full output to `eval/results/`. Each run costs a few cents.
+cost, and saves the full output to `eval/results/`. Each Claude run costs a few cents.
 
-| | Target | Sonnet 5.5 | Haiku 5.5 |
-|---|---|---|---|
-| To-do precision | ≥ 0.9 | not run yet | not run yet |
-| To-do recall | ≥ 0.8 | not run yet | not run yet |
-| Cost per 2-minute note | ≤ 3¢ | not measured yet | not measured yet |
-| Stop → summary, 2-minute note | < 10 s | not measured yet | not measured yet |
+| | Target | Gemini 3.1 Flash-Lite | Sonnet 5.5 | Haiku 5.5 |
+|---|---|---|---|---|
+| To-do precision | ≥ 0.9 | 1.0 | not run yet | not run yet |
+| To-do recall | ≥ 0.8 | 1.0 | not run yet | not run yet |
+| Cost per 2-minute note | ≤ 3¢ | free; 0.75¢ for 90 s at paid prices | not measured yet | not measured yet |
+| Stop → summary, 2-minute note | < 10 s | 5 s for 90 s | not measured yet | not measured yet |
 
 Cost per note is in the `jobs` table:
 
@@ -129,6 +135,9 @@ select model, count(*), avg(cost_usd), avg(extract(epoch from updated_at - creat
 
 Builds run on [EAS](https://docs.expo.dev/build/introduction/) (`eas.json`). You need an Expo account, an Apple Developer
 account ($99 a year) and a Google Play developer account ($25 once).
+
+Before anyone else uses it: move `SUMMARY_MODEL` to a paid model (Claude, or Gemini with billing on) and update the two
+sections about Gemini in `src/app/privacy.tsx`.
 
 1. `npx eas-cli@latest init`, then add the variables from `.env.example` to the `production` environment on expo.dev.
 2. ```bash

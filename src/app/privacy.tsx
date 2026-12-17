@@ -12,7 +12,12 @@ const SECTIONS: [string, string][] = [
   ],
   [
     'What leaves your phone',
-    'To turn a recording into a note, Ramble uploads it to its server, which runs on Supabase. The audio goes to Deepgram to be transcribed, and the transcript goes to Anthropic to write the summary and to-dos. Your phone is identified only by a random ID.',
+    "To turn a recording into a note, Ramble uploads it to its server, which runs on Supabase. The audio goes to Deepgram to be transcribed, and the transcript goes to Google's Gemini to write the summary and to-dos. Your phone is identified only by a random ID.",
+  ],
+  // Only true on Gemini's free tier. Remove it, and fix the section above, when SUMMARY_MODEL moves to a paid model.
+  [
+    "Don't record anything private yet",
+    "This is a test version that uses Gemini's free plan. Google can use your transcripts to improve its products, and people there may read them.",
   ],
   [
     'What the server keeps',

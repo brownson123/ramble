@@ -13,19 +13,30 @@ export type DeepgramResponse = {
 
 const ms = (seconds: number) => Math.round(seconds * 1000);
 
+const MIN_WORDS = 4; // “Okay.” or “Not sure.” joins the sentence after it
+
+// One segment per sentence. Deepgram only starts a new utterance at a pause, so someone talking non-stop would
+// otherwise get a single block, with every summary line and tap landing on its first second.
 export function segmentsFromDeepgram(res: DeepgramResponse): Segment[] {
-  const utterances = (res.results?.utterances ?? []).filter((u) => u.words && u.words.length > 0);
-  return utterances.map((u, idx) => {
-    const words = u.words!.map((w) => ({ w: w.punctuated_word ?? w.word, s: ms(w.start), e: ms(w.end) }));
-    return {
-      idx,
-      start_ms: words[0].s,
-      end_ms: words[words.length - 1].e,
-      // Built from the words so the text always matches what gets highlighted.
-      text: words.map((w) => w.w).join(' '),
-      words,
-    };
-  });
+  const segments: Segment[] = [];
+  for (const u of res.results?.utterances ?? []) {
+    let words: Word[] = [];
+    (u.words ?? []).forEach((w, i, all) => {
+      words.push({ w: w.punctuated_word ?? w.word, s: ms(w.start), e: ms(w.end) });
+      const sentenceEnds = /[.?!]$/.test(words[words.length - 1].w) && words.length >= MIN_WORDS;
+      if (!sentenceEnds && i < all.length - 1) return;
+      segments.push({
+        idx: segments.length,
+        start_ms: words[0].s,
+        end_ms: words[words.length - 1].e,
+        // Built from the words so the text always matches what gets highlighted.
+        text: words.map((x) => x.w).join(' '),
+        words,
+      });
+      words = [];
+    });
+  }
+  return segments;
 }
 
 export function formatTime(msValue: number): string {

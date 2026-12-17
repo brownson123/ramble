@@ -56,7 +56,7 @@ test('verify keeps grounded to-dos and drops invented ones', () => {
   const raw: RawExtraction = {
     title: 'Deck for Priya and the landlord call today',
     summary: [
-      { text: 'This week is a mess.', segment_ids: [0] },
+      { text: 'This week is a mess. [0, 1]', segment_ids: [0] },
       { text: 'I owe Priya a deck and need to call the landlord.', segment_ids: [3, 1] },
       { text: 'Cites nothing real.', segment_ids: [42] },
     ],
@@ -133,6 +133,21 @@ test('builds segments from Deepgram utterances', () => {
   ]);
   assert.equal(transcriptForPrompt(s), '[0] 0:00 Call Sam tomorrow.');
   assert.deepEqual(segmentsFromDeepgram({}), []);
+});
+
+test('splits a ramble with no pauses into sentences', () => {
+  const words = 'Okay. This week is a mess. I need to call Sam. Not sure'
+    .split(' ')
+    .map((w, i) => ({ word: w, punctuated_word: w, start: i, end: i + 0.5 }));
+  const s = segmentsFromDeepgram({ results: { utterances: [{ start: 0, end: 12, transcript: '', words }] } });
+  assert.deepEqual(
+    s.map((x) => [x.idx, x.start_ms, x.text]),
+    [
+      [0, 0, 'Okay. This week is a mess.'],
+      [1, 6000, 'I need to call Sam.'],
+      [2, 11000, 'Not sure'],
+    ],
+  );
 });
 
 test('validates the process request body', () => {

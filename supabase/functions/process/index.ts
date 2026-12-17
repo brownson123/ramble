@@ -2,10 +2,9 @@
 // Starts (or returns) the job for a note whose audio is already uploaded to audio-temp/{user}/{note}.m4a.
 // The app polls the `jobs` row for the result. Calling it again for the same note never charges twice.
 
-import Anthropic from '@anthropic-ai/sdk';
 import { withSupabase } from '@supabase/server';
 
-import { claudeCostUsd, DEFAULT_MODEL, extract } from '../_shared/extract.ts';
+import { DEFAULT_MODEL, extract, modelCostUsd } from '../_shared/extract.ts';
 import { verify } from '../_shared/receipts.ts';
 import { parseProcessRequest, type ProcessRequest } from '../_shared/request.ts';
 import { segmentsFromDeepgram, type DeepgramResponse } from '../_shared/transcript.ts';
@@ -13,12 +12,10 @@ import { segmentsFromDeepgram, type DeepgramResponse } from '../_shared/transcri
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void };
 
 const BUCKET = 'audio-temp';
-const MODEL = Deno.env.get('CLAUDE_MODEL') ?? DEFAULT_MODEL;
+const MODEL = Deno.env.get('SUMMARY_MODEL') ?? DEFAULT_MODEL;
 const DAILY_AUDIO_SECONDS = Number(Deno.env.get('DAILY_AUDIO_SECONDS') ?? 3600);
 // Deepgram's per-minute list price for Nova-3 pre-recorded; check https://deepgram.com/pricing.
 const DEEPGRAM_USD_PER_MIN = Number(Deno.env.get('DEEPGRAM_USD_PER_MIN') ?? 0.0043);
-
-const anthropic = new Anthropic(); // reads ANTHROPIC_API_KEY
 
 // deno-lint-ignore no-explicit-any
 type Admin = any; // ctx.supabaseAdmin: a service-role supabase-js client
@@ -119,12 +116,17 @@ async function run(admin: Admin, userId: string, job: ProcessRequest) {
     }
 
     await update({ status: 'extracting', audio_seconds: audioSeconds });
-    let extraction;
-    try {
-      extraction = await extract(anthropic, segments, { today: job.today, timeZone: job.time_zone, model: MODEL });
-    } catch {
-      extraction = await extract(anthropic, segments, { today: job.today, timeZone: job.time_zone, model: MODEL });
-    }
+    const options = {
+      today: job.today,
+      timeZone: job.time_zone,
+      model: MODEL,
+      geminiKey: Deno.env.get('GEMINI_API_KEY'),
+    };
+    const extraction = await extract(segments, options).catch(async (e) => {
+      console.warn(`job ${job.note_id}: trying the summary again`, e);
+      await new Promise((r) => setTimeout(r, 5000)); // a busy model needs a moment
+      return extract(segments, options);
+    });
 
     const usage = extraction.usage;
     const base = {
@@ -132,7 +134,7 @@ async function run(admin: Admin, userId: string, job: ProcessRequest) {
       model: extraction.model,
       input_tokens: usage.input_tokens,
       output_tokens: usage.output_tokens,
-      cost_usd: transcriptionCost + claudeCostUsd(extraction.model, usage),
+      cost_usd: transcriptionCost + modelCostUsd(extraction.model, usage),
     };
     if (extraction.refused) {
       await update({

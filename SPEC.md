@@ -251,7 +251,7 @@ Row-level security: users can read only their own jobs. A scheduled clean-up del
 | UI | Reanimated, Gesture Handler, `expo-haptics` |
 | Backend | Supabase: anonymous sign-in, Storage (temporary), one `jobs` table, Edge Functions |
 | Speech-to-text | Deepgram Nova-3 |
-| LLM | Claude Sonnet 5.5 or Haiku 5.5, picked by the eval; structured outputs |
+| LLM | Claude Sonnet 5.5 or Haiku 5.5, picked by the eval; structured outputs. Gemini's free tier for testing and demos (2026-12-17) |
 | Quality | Sentry, EAS Build, Maestro with a sample-audio option, unit tests for receipts and dates, eval script |
 
 ### 8. Six-week plan

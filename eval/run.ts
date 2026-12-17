@@ -1,12 +1,13 @@
 // Scores the extraction prompt against hand-labelled rambles.
 //   npm run eval                         (Claude Sonnet 5.5)
-//   npm run eval -- claude-haiku-5-5     (another model)
-// Needs ANTHROPIC_API_KEY, or a profile from `ant auth login`. Each run costs a few cents.
+//   npm run eval -- gemini-3.1-flash-lite    (another model)
+// Claude needs ANTHROPIC_API_KEY, or a profile from `ant auth login`, and costs a few cents a run.
+// Gemini needs GEMINI_API_KEY.
 
-import Anthropic from '@anthropic-ai/sdk';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 
-import { claudeCostUsd, DEFAULT_MODEL, extract } from '../supabase/functions/_shared/extract.ts';
+import { DEFAULT_MODEL, extract, modelCostUsd } from '../supabase/functions/_shared/extract.ts';
 import { tokens, verify } from '../supabase/functions/_shared/receipts.ts';
 import type { Segment } from '../supabase/functions/_shared/transcript.ts';
 
@@ -17,7 +18,6 @@ const data: { today: string; time_zone: string; rambles: Ramble[] } = JSON.parse
 );
 
 const model = process.argv[2] ?? DEFAULT_MODEL;
-const client = new Anthropic();
 const STOP = new Set(['the', 'a', 'an', 'to', 'for', 'my', 'about', 'of', 'on', 'and', 'it', 'i']);
 
 // Same idea as segments from Deepgram: one word every 400 ms.
@@ -43,8 +43,16 @@ const report: unknown[] = [];
 
 for (const ramble of data.rambles) {
   const segments = toSegments(ramble.segments);
-  const result = await extract(client, segments, { today: data.today, timeZone: data.time_zone, model });
-  cost += claudeCostUsd(model, result.usage);
+  const ask = () =>
+    extract(segments, { today: data.today, timeZone: data.time_zone, model, geminiKey: process.env.GEMINI_API_KEY });
+  // Gemini's free tier allows 15 requests a minute and is sometimes too busy to answer.
+  if (model.startsWith('gemini-')) await sleep(4500);
+  const result = await ask().catch(async (e) => {
+    console.log(`    trying again in 60 s: ${String(e).slice(0, 80)}`);
+    await sleep(60_000);
+    return ask();
+  });
+  cost += modelCostUsd(model, result.usage);
   if (result.refused) {
     console.log(`${ramble.id}: refused`);
     fn += ramble.todos.length;

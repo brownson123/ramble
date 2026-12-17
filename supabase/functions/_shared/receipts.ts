@@ -94,7 +94,7 @@ export function verify(raw: RawExtraction, segments: Segment[], today: string): 
   const summary: SummaryPoint[] = [];
   for (const point of raw.summary) {
     const ids = validIds(point.segment_ids);
-    const text = point.text.trim();
+    const text = point.text.replace(/\s*\[[\d,\s]+\]/g, '').trim(); // some models write the citation into the line too
     if (!text || ids.length === 0) continue;
     summary.push({ text, start_ms: Math.min(...ids.map((id) => byIdx.get(id)!.start_ms)) });
   }
