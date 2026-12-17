@@ -23,7 +23,7 @@ export function TypeOut({ text, delayMs }: { text: string; delayMs: number }) {
   }, [text, delayMs, reducedMotion]);
 
   return (
-    <ThemedText accessibilityLabel={text}>
+    <ThemedText type="heading" accessibilityLabel={text}>
       {text.slice(0, shown)}
       <Text style={{ opacity: 0 }}>{text.slice(shown)}</Text>
     </ThemedText>

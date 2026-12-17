@@ -24,7 +24,8 @@ flowchart LR
 ```
 
 - `src/hooks/use-ramble-recorder.ts`: recording, waveform, pause, interruptions, 20-minute cap
-- `src/lib/aac.ts`, `src/lib/recordings.ts`: crash-safe recordings
+- `src/lib/aac.ts`, `src/lib/recordings.ts`: crash-safe recordings, and the loudness shape drawn for each note
+- `src/components/on-air.tsx`, `src/components/voiceprint.tsx`: the recording screen and that shape
 - `src/lib/queue.ts`: the offline queue (upload, start job, poll, save; retries with backoff)
 - `supabase/functions/process/`: the server pipeline. `forget/` is "Delete everything".
 - `supabase/functions/_shared/receipts.ts`: drops any to-do whose quote isn't in the transcript
@@ -87,6 +88,9 @@ npm run typecheck    # app and server code
 npx expo lint
 ```
 
+**Look.** Red means sound is live: it fills the screen while recording and the player while playing, and is kept off
+everything else except the record button. Colours and fonts are in `src/constants/theme.ts`.
+
 **End-to-end test.** With the stand-in server and app running as above, and [Maestro](https://maestro.dev) installed:
 
 ```bash
@@ -142,4 +146,6 @@ traces, also set `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN`, and rem
 
 - Notes are processed only while the app is open. One recorded just before you lock the phone finishes next time.
 - No sync or backup: deleting the app deletes the notes.
+- Deleting one note removes it from the phone. Its server copy goes within 7 days, like every other note's.
+- Notes recorded before the loudness shape was added show a flat line.
 - "Delete everything" also resets the daily limit, because the next note uses a new anonymous account.

@@ -5,13 +5,15 @@ appId: com.brownson.ramble
     clearState: true
 - tapOn: Use sample audio
 - extendedWaitUntil:
-    visible: My week is a mess and I owe Priya a new deck.
+    visible: .*My week is a mess and I owe Priya a new deck.*
     timeout: 20000
 - tapOn: To-dos
 - assertVisible: Send Priya the new deck
 - tapOn: Transcript
 - assertVisible: .*call the dentist tomorrow.*
-- back
+- swipe: # back; the `back` command is Android-only
+    start: 0%, 50%
+    end: 90%, 50%
 - tapOn: Inbox
 - assertVisible: Send Priya the new deck
 - swipe:
@@ -22,4 +24,4 @@ appId: com.brownson.ramble
 - tapOn: Ramble
 - tapOn: Search your rambles
 - inputText: dentist
-- assertVisible: Busy week, too much on
+- assertVisible: Busy week, too much on.*

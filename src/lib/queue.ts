@@ -61,6 +61,14 @@ export function retryNote(id: string) {
   kickQueue();
 }
 
+// The server copy isn't touched: it's deleted within 7 days like every other.
+export async function deleteNote(note: Note) {
+  while (running) await new Promise((r) => setTimeout(r, 100)); // let a save in progress finish first
+  db.delete(notes).where(eq(notes.id, note.id)).run(); // cascades to its transcript, summary and to-dos
+  const file = new File(Paths.document, note.audioPath);
+  if (file.exists) file.delete();
+}
+
 // Wipes the phone straight away. The server copy goes next, or as soon as the phone is back online.
 export async function deleteEverything() {
   while (running) await new Promise((r) => setTimeout(r, 100)); // let a save in progress finish first
@@ -143,7 +151,7 @@ async function step(note: Note): Promise<boolean> {
       body: {
         note_id: note.id,
         time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        today: localDate(new Date()),
+        today: localDate(note.createdAt), // the day it was said, so “tomorrow” is right even if it uploads later
         duration_ms: note.durationMs,
       },
     });

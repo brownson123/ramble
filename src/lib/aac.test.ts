@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { aacToM4a } from './aac.ts';
+import { aacToM4a, toShape } from './aac.ts';
 
 // One raw AAC frame: LC, 44.1 kHz, mono, no checksum.
 function frame(payload: number[]) {
@@ -29,6 +29,14 @@ test('drops a half-written last frame, which is what a crash leaves behind', () 
   const cut = Uint8Array.from([...frame([1, 2, 3]), ...frame([4, 5]).slice(0, 8)]);
   const { m4a } = aacToM4a(cut)!;
   assert.deepEqual([...m4a.subarray(find(m4a, 'mdat') + 4)], [1, 2, 3]);
+});
+
+test('draws loud and quiet parts as tall and short bars', () => {
+  const shape = toShape([...Array(640).fill(110), ...Array(640).fill(170)]);
+  assert.equal(shape.length, 64);
+  assert.deepEqual([shape[0], shape[31], shape[32], shape[63]], [0, 0, 1, 1]);
+  // Shorter than the number of bars, and perfectly even: still 64 real numbers.
+  assert.ok(toShape([120, 120]).every((v) => v >= 0 && v <= 1));
 });
 
 test('returns null for anything that is not raw AAC', () => {

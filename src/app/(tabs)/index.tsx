@@ -1,21 +1,25 @@
 import { desc, eq, exists, or, sql } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { Link, router, useLocalSearchParams } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
-import { useEffect, useState } from 'react';
+import { use, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { FlatList, Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SetOnAir } from './_layout';
+import { Icon } from '@/components/icon';
+import { OnAir } from '@/components/on-air';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Waveform } from '@/components/waveform';
+import { Voiceprint } from '@/components/voiceprint';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { db } from '@/db/client';
 import { notes, segments, type Note } from '@/db/schema';
 import { useRambleRecorder } from '@/hooks/use-ramble-recorder';
 import { useTheme } from '@/hooks/use-theme';
-import { STATUS_LABEL } from '@/lib/labels';
-import { formatDuration, WARN_AT_MS } from '@/lib/recording-rules';
+import { useToday } from '@/hooks/use-today';
+import { noteDate, STATUS_LABEL } from '@/lib/labels';
+import { formatDuration } from '@/lib/recording-rules';
 
 // shortcut: scans every transcript on each keystroke; switch to SQLite FTS5 if it gets slow (thousands of notes).
 function notesMatching(search: string) {
@@ -34,20 +38,36 @@ function notesMatching(search: string) {
 
 export default function HomeScreen() {
   const theme = useTheme();
+  const today = useToday();
   // Once it's saved, go and watch it get sorted.
   const openNote = (id: string) => router.push({ pathname: '/note/[id]', params: { id } });
   const rec = useRambleRecorder(openNote);
+  const active = rec.mode !== 'idle';
   const [query, setQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const search = query.trim();
   const { data, updatedAt } = useLiveQuery(notesMatching(search), [search]);
+  // The record button folds away while searching, or the keyboard would cover the results.
+  const searching = searchFocused || query !== '';
+
+  const setOnAir = use(SetOnAir);
+  useEffect(() => setOnAir(active), [active, setOnAir]);
+
+  // The red floods out from the middle of the record button.
+  const button = useRef<ComponentRef<typeof View>>(null);
+  const [origin, setOrigin] = useState({ x: 0, y: 0 });
+  function start() {
+    Keyboard.dismiss();
+    button.current?.measureInWindow((x, y, w, h) => setOrigin({ x: x + w / 2, y: y + h / 2 }));
+    rec.start();
+  }
 
   // Set by ramble://record (see record.tsx). Ignored if a recording is already running.
   const { record } = useLocalSearchParams<{ record?: string }>();
   useEffect(() => {
     if (!record) return;
     router.setParams({ record: undefined });
-    if (rec.mode === 'idle') rec.start();
+    if (!active) start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [record]);
 
@@ -61,204 +81,190 @@ export default function HomeScreen() {
     }
   }
 
-  const active = rec.mode !== 'idle';
-  // The recorder folds away while searching, or the keyboard would cover the results.
-  const searching = !active && (searchFocused || query !== '');
-  const hint = {
-    idle: 'Tap to start rambling',
-    recording: rec.durationMs >= WARN_AT_MS ? 'One minute left' : 'Tap to stop',
-    paused: 'Paused',
-    interrupted: 'Paused by an interruption. Tap Resume to carry on.',
-    saving: 'Saving…',
-  }[rec.mode];
-
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView edges={['top']} style={styles.container}>
-      <FlatList
-        data={data}
-        keyExtractor={(n) => n.id}
-        contentContainerStyle={styles.list}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        automaticallyAdjustKeyboardInsets
-        ListHeaderComponent={
-          <View style={styles.recorder}>
-            <View style={styles.titleRow}>
-              <ThemedText type="subtitle" accessibilityRole="header">
-                Ramble
-              </ThemedText>
-              {/* Hidden while recording: Settings can delete everything. */}
-              {!active && (
+        <FlatList
+          data={data}
+          keyExtractor={(n) => n.id}
+          contentContainerStyle={styles.list}
+          contentInsetAdjustmentBehavior="automatic" // lets the last rows scroll clear of the tab bar
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          automaticallyAdjustKeyboardInsets
+          ListHeaderComponent={
+            <View style={styles.header}>
+              <View style={styles.titleRow}>
+                <ThemedText type="title" accessibilityRole="header">
+                  Ramble
+                </ThemedText>
                 <Link href="/settings" asChild>
                   <Pressable hitSlop={12} accessibilityRole="button" accessibilityLabel="Settings">
-                    <SymbolView
-                      name={{ ios: 'gearshape', android: 'settings', web: 'settings' }}
-                      tintColor={theme.textSecondary}
-                      size={26}
-                    />
+                    <Icon name="settings" size={24} color={theme.textSecondary} />
                   </Pressable>
                 </Link>
-              )}
-            </View>
-            {!searching && (
-              <>
-                <Waveform levels={rec.levels} color={active ? theme.record : theme.textSecondary} />
-                <ThemedText type="subtitle" style={styles.timer}>
-                  {formatDuration(rec.durationMs)}
-                </ThemedText>
+              </View>
 
-                <Pressable
-                  onPress={active ? rec.finish : rec.start}
-                  disabled={rec.mode === 'saving'}
-                  accessibilityRole="button"
-                  accessibilityLabel={active ? 'Stop recording' : 'Start recording'}
-                  style={({ pressed }) => [
-                    styles.recordButton,
-                    { borderColor: theme.record, opacity: pressed ? 0.7 : 1 },
-                  ]}>
-                  <View
-                    style={[
-                      active ? styles.stopIcon : styles.recordIcon,
-                      { backgroundColor: theme.record },
-                    ]}
-                  />
-                </Pressable>
-
-                <View style={styles.secondaryRow}>
-                  {(rec.mode === 'recording' || rec.mode === 'paused' || rec.mode === 'interrupted') && (
-                    <Pressable
-                      onPress={rec.mode === 'recording' ? rec.pause : rec.resume}
-                      accessibilityRole="button"
-                      style={[styles.pill, { backgroundColor: theme.backgroundElement }]}>
-                      <ThemedText type="smallBold">
-                        {rec.mode === 'recording' ? 'Pause' : 'Resume'}
+              {!searching && (
+                <View style={styles.recorder}>
+                  <Pressable
+                    ref={button}
+                    onPress={start}
+                    accessibilityRole="button"
+                    accessibilityLabel="Start recording"
+                    style={({ pressed }) => [
+                      styles.recordButton,
+                      { backgroundColor: theme.backgroundElement },
+                      pressed && { transform: [{ scale: 0.95 }] },
+                    ]}>
+                    <View style={[styles.recordDisc, { backgroundColor: theme.live }]}>
+                      {GLYPH.map((height, i) => (
+                        <View key={i} style={[styles.glyphBar, { height, backgroundColor: theme.onLive }]} />
+                      ))}
+                    </View>
+                  </Pressable>
+                  {rec.error ? (
+                    <ThemedText themeColor="warning" style={styles.hint} accessibilityRole="alert">
+                      {rec.error}
+                    </ThemedText>
+                  ) : (
+                    <ThemedText themeColor="textSecondary" style={styles.hint}>
+                      Tap and start talking
+                    </ThemedText>
+                  )}
+                  {__DEV__ && (
+                    <Pressable onPress={addSample} accessibilityRole="button" hitSlop={12}>
+                      <ThemedText type="smallBold" style={styles.underline}>
+                        Use sample audio
                       </ThemedText>
                     </Pressable>
                   )}
                 </View>
+              )}
 
-                <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">
-                  {hint}
-                </ThemedText>
-                {rec.error && (
-                  <ThemedText type="small" style={{ color: theme.record }} accessibilityRole="alert">
-                    {rec.error}
-                  </ThemedText>
-                )}
-                {__DEV__ && !active && (
-                  <Pressable
-                    onPress={addSample}
-                    accessibilityRole="button"
-                    style={[styles.pill, { backgroundColor: theme.backgroundElement }]}>
-                    <ThemedText type="smallBold">Use sample audio</ThemedText>
-                  </Pressable>
-                )}
-              </>
-            )}
-            {(data.length > 0 || searching) && (
-              <View style={styles.searchRow}>
-                <TextInput
-                  value={query}
-                  onChangeText={setQuery}
-                  onFocus={() => setSearchFocused(true)}
-                  onBlur={() => setSearchFocused(false)}
-                  placeholder="Search your rambles"
-                  placeholderTextColor={theme.textSecondary}
-                  accessibilityLabel="Search your rambles"
-                  returnKeyType="search"
-                  clearButtonMode="while-editing"
-                  autoCorrect={false}
-                  style={[styles.search, { backgroundColor: theme.backgroundElement, color: theme.text }]}
-                />
-                {searching && (
-                  <Pressable
-                    onPress={() => {
-                      setQuery('');
-                      Keyboard.dismiss();
-                    }}
-                    hitSlop={12}
-                    accessibilityRole="button">
-                    <ThemedText type="smallBold">Cancel</ThemedText>
-                  </Pressable>
-                )}
-              </View>
-            )}
-          </View>
-        }
-        ListEmptyComponent={
-          updatedAt ? (
-            <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
-              {search ? `No rambles mention “${search}”.` : 'Your rambles will show up here.'}
-            </ThemedText>
-          ) : undefined
-        }
-        renderItem={({ item }) => <NoteRow note={item} />}
-      />
+              {(data.length > 0 || searching) && (
+                <View style={styles.searchRow}>
+                  <TextInput
+                    value={query}
+                    onChangeText={setQuery}
+                    onFocus={() => setSearchFocused(true)}
+                    onBlur={() => setSearchFocused(false)}
+                    placeholder="Search your rambles"
+                    placeholderTextColor={theme.textSecondary}
+                    selectionColor={theme.live}
+                    accessibilityLabel="Search your rambles"
+                    returnKeyType="search"
+                    clearButtonMode="while-editing"
+                    autoCorrect={false}
+                    style={[styles.search, { backgroundColor: theme.backgroundElement, color: theme.text }]}
+                  />
+                  {searching && (
+                    <Pressable
+                      onPress={() => {
+                        setQuery('');
+                        Keyboard.dismiss();
+                      }}
+                      hitSlop={12}
+                      accessibilityRole="button">
+                      <ThemedText type="bold">Cancel</ThemedText>
+                    </Pressable>
+                  )}
+                </View>
+              )}
+            </View>
+          }
+          ListEmptyComponent={
+            updatedAt ? (
+              <ThemedText themeColor="textSecondary" style={styles.empty}>
+                {search
+                  ? `No rambles mention “${search}”.`
+                  : "Say whatever's on your mind, in any order. You'll get back a summary and a list of to-dos."}
+              </ThemedText>
+            ) : undefined
+          }
+          renderItem={({ item }) => <NoteRow note={item} today={today} />}
+        />
       </SafeAreaView>
+      <OnAir rec={rec} origin={origin} />
     </ThemedView>
   );
 }
 
-function NoteRow({ note }: { note: Note }) {
+function NoteRow({ note, today }: { note: Note; today: string }) {
   const theme = useTheme();
+  const working = note.status !== 'done' && note.status !== 'failed' && !note.error;
   return (
     <Link href={{ pathname: '/note/[id]', params: { id: note.id } }} asChild>
-      {/* Link asChild needs a flat style object, not an array. */}
-      <Pressable style={StyleSheet.flatten([styles.row, { backgroundColor: theme.backgroundElement }])}>
-        <ThemedText numberOfLines={1}>{note.title ?? 'Untitled ramble'}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          {note.createdAt.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
-          {' · '}
-          {formatDuration(note.durationMs)}
+      {/* Link asChild needs a flat style object, not an array or a function. */}
+      <Pressable style={styles.row}>
+        <ThemedText type="heading" numberOfLines={2}>
+          {note.title ?? 'Untitled ramble'}
         </ThemedText>
-        {note.status !== 'done' && (
-          <ThemedText type="small" style={{ color: note.status === 'failed' ? theme.record : theme.textSecondary }}>
-            {note.error ?? STATUS_LABEL[note.status]}
+        <Animated.View style={working && styles.pulse}>
+          <Voiceprint shape={note.shape} height={36} color={theme.shape} />
+        </Animated.View>
+        <View style={styles.meta}>
+          {note.status === 'done' ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              {noteDate(note.createdAt, today)}
+            </ThemedText>
+          ) : (
+            <ThemedText
+              type="small"
+              themeColor={note.status === 'failed' ? 'warning' : 'textSecondary'}
+              style={styles.status}>
+              {note.error ?? STATUS_LABEL[note.status]}
+            </ThemedText>
+          )}
+          <ThemedText type="small" themeColor="textSecondary" style={styles.duration}>
+            {formatDuration(note.durationMs)}
           </ThemedText>
-        )}
+        </View>
       </Pressable>
     </Link>
   );
 }
 
+const GLYPH = [22, 46, 70, 34, 52]; // the voice half of the app icon
+
 const styles = StyleSheet.create({
-  titleRow: {
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  searchRow: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
-  search: {
-    flex: 1,
-    minHeight: 44,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Spacing.three,
-    fontSize: 16,
-  },
   container: { flex: 1 },
   list: {
-    padding: Spacing.three,
+    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.three,
     gap: Spacing.two,
     width: '100%',
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
   },
-  recorder: { alignItems: 'center', gap: Spacing.three, paddingVertical: Spacing.four },
-  timer: { fontVariant: ['tabular-nums'] },
-  recordButton: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    borderWidth: 4,
+  header: { gap: Spacing.four, paddingBottom: Spacing.two },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  recorder: { alignItems: 'center', gap: Spacing.three, paddingVertical: Spacing.three },
+  recordButton: { padding: 16, borderRadius: 104 },
+  recordDisc: {
+    width: 176,
+    height: 176,
+    borderRadius: 88,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
   },
-  recordIcon: { width: 72, height: 72, borderRadius: 36 },
-  stopIcon: { width: 36, height: 36, borderRadius: 6 },
-  secondaryRow: { minHeight: 36, justifyContent: 'center' },
-  pill: { paddingHorizontal: Spacing.four, paddingVertical: Spacing.two, borderRadius: 999 },
-  row: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.half },
-  empty: { textAlign: 'center', paddingTop: Spacing.four },
+  glyphBar: { width: 10, borderRadius: 5 },
+  hint: { textAlign: 'center' },
+  underline: { textDecorationLine: 'underline' },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  search: { flex: 1, minHeight: 48, paddingHorizontal: Spacing.three, borderRadius: 24, fontSize: 17 },
+  row: { paddingVertical: Spacing.three, gap: Spacing.two },
+  pulse: {
+    animationName: { from: { opacity: 1 }, to: { opacity: 0.35 } },
+    animationDuration: 900,
+    animationDirection: 'alternate',
+    animationIterationCount: 'infinite',
+    animationTimingFunction: 'ease-in-out',
+  },
+  meta: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.three },
+  status: { flexShrink: 1 },
+  duration: { fontVariant: ['tabular-nums'] },
+  empty: { textAlign: 'center', paddingHorizontal: Spacing.three },
 });

@@ -25,7 +25,13 @@ export function saveRecording(file: File, createdAt: Date, recorderMs?: number):
   const m4a = new File(file.parentDirectory, `${id}.m4a`);
   m4a.writeSync(converted?.m4a ?? file.bytesSync()); // sync: if this fails, the original below is never deleted
   db.insert(notes)
-    .values({ id, createdAt, durationMs, audioPath: toRelativePath(m4a.uri, Paths.document.uri) })
+    .values({
+      id,
+      createdAt,
+      durationMs,
+      shape: converted?.shape,
+      audioPath: toRelativePath(m4a.uri, Paths.document.uri),
+    })
     .onConflictDoNothing()
     .run();
   file.delete(); // only once the note is in the database

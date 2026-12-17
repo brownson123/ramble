@@ -8,14 +8,19 @@ const SAMPLES_PER_FRAME = 1024;
 const SAMPLE_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
 
 // Returns null if the bytes aren't raw AAC (or hold no complete frame). A half-written last frame is dropped.
-export function aacToM4a(aac: Uint8Array): { m4a: Uint8Array; durationMs: number } | null {
+export function aacToM4a(aac: Uint8Array): { m4a: Uint8Array; durationMs: number; shape: number[] } | null {
   const frames: { start: number; size: number }[] = [];
+  const gains: number[] = [];
   let pos = 0;
   while (pos + 7 <= aac.length && aac[pos] === 0xff && (aac[pos + 1] & 0xf6) === 0xf0) {
     const header = aac[pos + 1] & 1 ? 7 : 9; // 9 when there's a checksum
     const length = ((aac[pos + 3] & 3) << 11) | (aac[pos + 4] << 3) | (aac[pos + 5] >> 5);
     if (length <= header || pos + length > aac.length) break;
-    frames.push({ start: pos + header, size: length - header });
+    const start = pos + header;
+    frames.push({ start, size: length - header });
+    // Each mono frame opens with its volume setting: 3 bits of type (0), 4 of tag, then 8 of gain.
+    const mono = aac[start] >> 5 === 0;
+    gains.push(mono ? ((aac[start] & 1) << 7) | (aac[start + 1] >> 1) : (gains.at(-1) ?? 0));
     pos += length;
   }
   const sampleRate = SAMPLE_RATES[(aac[2] >> 2) & 15];
@@ -69,7 +74,24 @@ export function aacToM4a(aac: Uint8Array): { m4a: Uint8Array; durationMs: number
     m4a.set(aac.subarray(f.start, f.start + f.size), out);
     out += f.size;
   }
-  return { m4a, durationMs: Math.round((samples / sampleRate) * 1000) };
+  return { m4a, durationMs: Math.round((samples / sampleRate) * 1000), shape: toShape(gains) };
+}
+
+const BARS = 64;
+const MIN_RANGE = 24; // gain steps of 1.5 dB; stops a near-silent recording from being drawn as loud
+
+// How loud the recording is over time, as 64 bars from 0 to 1. It follows the real waveform closely for speech,
+// and needs no decoding, so it also works for a recording rescued after a crash.
+export function toShape(gains: number[]): number[] {
+  const bars = Array.from({ length: BARS }, (_, i) => {
+    const from = Math.floor((i * gains.length) / BARS);
+    const part = gains.slice(from, Math.max(from + 1, Math.floor(((i + 1) * gains.length) / BARS)));
+    return part.reduce((sum, g) => sum + g, 0) / part.length;
+  });
+  const sorted = [...bars].sort((a, b) => a - b);
+  const high = sorted[Math.floor(BARS * 0.97)];
+  const low = Math.min(sorted[Math.floor(BARS * 0.03)], high - MIN_RANGE);
+  return bars.map((b) => Math.round(Math.min(1, Math.max(0, (b - low) / (high - low))) ** 1.4 * 100) / 100);
 }
 
 function sampleEntry(channels: number, sampleRate: number, audioConfig: number) {

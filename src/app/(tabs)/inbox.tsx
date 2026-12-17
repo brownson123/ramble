@@ -15,8 +15,9 @@ import { MaxContentWidth, Spacing, type ThemeColor } from '@/constants/theme';
 import { db } from '@/db/client';
 import { notes, todos, type Todo } from '@/db/schema';
 import { useTheme } from '@/hooks/use-theme';
+import { useToday } from '@/hooks/use-today';
 import { dueLabel } from '@/lib/labels';
-import { addDays, inboxSection, inboxSortKey, localDate, type InboxSection } from '@/lib/queue-rules';
+import { addDays, inboxSection, inboxSortKey, type InboxSection } from '@/lib/queue-rules';
 
 type Row = Todo & { noteTitle: string | null };
 
@@ -34,7 +35,7 @@ export default function InboxScreen() {
       .innerJoin(notes, eq(todos.noteId, notes.id))
       .where(isNull(todos.doneAt)),
   );
-  const today = localDate(new Date());
+  const today = useToday();
   const rows: Row[] = data
     .map((r) => ({ ...r.todo, noteTitle: r.noteTitle }))
     .sort((a, b) => inboxSortKey(a).localeCompare(inboxSortKey(b)));
@@ -50,19 +51,20 @@ export default function InboxScreen() {
           sections={sections}
           keyExtractor={(t) => t.id}
           contentContainerStyle={styles.list}
+          contentInsetAdjustmentBehavior="automatic" // lets the last rows scroll clear of the tab bar
           stickySectionHeadersEnabled={false}
           ListHeaderComponent={
-            <ThemedText type="subtitle" accessibilityRole="header">
+            <ThemedText type="title" accessibilityRole="header">
               Inbox
             </ThemedText>
           }
           ListEmptyComponent={
-            <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
+            <ThemedText themeColor="textSecondary" style={styles.empty}>
               Nothing to do. To-dos from your rambles land here.
             </ThemedText>
           }
           renderSectionHeader={({ section }) => (
-            <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionHeader}>
+            <ThemedText type="heading" accessibilityRole="header" style={styles.sectionHeader}>
               {section.title}
             </ThemedText>
           )}
@@ -85,7 +87,7 @@ function InboxRow({ todo, today }: { todo: Row; today: string }) {
   const theme = useTheme();
   const swipeable = useRef<SwipeableMethods>(null);
   const translation = useRef<SharedValue<number> | null>(null);
-  const due = dueLabel(todo.dueDate, todo.duePhrase);
+  const due = dueLabel(todo.dueDate, todo.duePhrase, today);
   const snoozed = todo.snoozedUntil && todo.snoozedUntil > today;
 
   return (
@@ -96,7 +98,7 @@ function InboxRow({ todo, today }: { todo: Row; today: string }) {
       rightThreshold={80}
       renderLeftActions={(_progress, t) => {
         translation.current = t;
-        return <Action label="Done" color={theme.record} textColor="onRecord" align="flex-start" />;
+        return <Action label="Done" color={theme.text} textColor="background" align="flex-start" />;
       }}
       renderRightActions={(_progress, t) => {
         translation.current = t;
@@ -108,10 +110,10 @@ function InboxRow({ todo, today }: { todo: Row; today: string }) {
         else snooze(todo.id, today);
         swipeable.current?.close();
       }}>
-      <View style={[styles.row, { backgroundColor: theme.backgroundElement }]}>
+      <View style={[styles.row, { backgroundColor: theme.background }]}>
         <TodoCheck todo={todo} onSnooze={() => snooze(todo.id, today)} />
         <View style={styles.rowText}>
-          <ThemedText>{todo.text}</ThemedText>
+          <ThemedText type="bold">{todo.text}</ThemedText>
           <View style={styles.meta}>
             {(due || snoozed) && (
               <ThemedText type="small" themeColor="textSecondary">
@@ -122,7 +124,7 @@ function InboxRow({ todo, today }: { todo: Row; today: string }) {
               <Pressable
                 hitSlop={8}
                 accessibilityRole="link"
-                style={StyleSheet.flatten([styles.chip, { backgroundColor: theme.backgroundSelected }])}>
+                style={StyleSheet.flatten([styles.chip, { backgroundColor: theme.backgroundElement }])}>
                 <ThemedText type="small" numberOfLines={1}>
                   {todo.noteTitle ?? 'Untitled ramble'}
                 </ThemedText>
@@ -162,34 +164,17 @@ function Action({
 const styles = StyleSheet.create({
   container: { flex: 1 },
   list: {
-    padding: Spacing.three,
-    gap: Spacing.two,
+    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.three,
     width: '100%',
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
   },
-  sectionHeader: { marginTop: Spacing.three, textTransform: 'uppercase' },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.three,
-    padding: Spacing.three,
-    borderRadius: Spacing.three,
-  },
+  sectionHeader: { marginTop: Spacing.four, marginBottom: Spacing.one },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.three, paddingVertical: Spacing.three },
   rowText: { flex: 1, gap: Spacing.one },
-  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
-  chip: {
-    flexShrink: 1,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.half,
-    borderRadius: 999,
-    marginLeft: 'auto',
-  },
-  action: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.four,
-    borderRadius: Spacing.three,
-  },
-  empty: { textAlign: 'center', paddingTop: Spacing.four },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two },
+  chip: { flexShrink: 1, paddingHorizontal: 12, paddingVertical: Spacing.one, borderRadius: 999 },
+  action: { flex: 1, justifyContent: 'center', paddingHorizontal: Spacing.four, borderRadius: Spacing.three },
+  empty: { paddingTop: Spacing.three },
 });

@@ -24,7 +24,7 @@ const SECTIONS: [string, string][] = [
   ],
   [
     'Deleting your data',
-    "“Delete everything” in Settings wipes this phone straight away, and the server copy at the same time. If you're offline, the server copy goes the next time Ramble is open and online.",
+    "Deleting a note removes it from your phone straight away, and its server copy goes within 7 days. “Delete everything” in Settings wipes this phone straight away, and the server copy at the same time. If you're offline, the server copy goes the next time Ramble is open and online.",
   ],
 ];
 
@@ -32,12 +32,15 @@ export default function PrivacyScreen() {
   return (
     <ThemedView style={styles.container}>
       <ScrollView contentContainerStyle={styles.body}>
+        <ThemedText type="title" accessibilityRole="header">
+          Privacy
+        </ThemedText>
         {SECTIONS.map(([title, text]) => (
           <View key={title} style={styles.section}>
-            <ThemedText accessibilityRole="header">{title}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {text}
+            <ThemedText type="heading" accessibilityRole="header">
+              {title}
             </ThemedText>
+            <ThemedText themeColor="textSecondary">{text}</ThemedText>
           </View>
         ))}
       </ScrollView>
@@ -47,6 +50,13 @@ export default function PrivacyScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  body: { padding: Spacing.three, gap: Spacing.four, width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
+  body: {
+    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.two,
+    gap: Spacing.four,
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
+  },
   section: { gap: Spacing.one },
 });

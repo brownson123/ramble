@@ -3,6 +3,7 @@ import { Link } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
@@ -36,9 +37,14 @@ export default function SettingsScreen() {
   return (
     <ThemedView style={styles.container}>
       <ScrollView contentContainerStyle={styles.body}>
+        <ThemedText type="title" accessibilityRole="header">
+          Settings
+        </ThemedText>
         <View style={card}>
-          <ThemedText accessibilityRole="header">Record with one tap</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
+          <ThemedText type="heading" accessibilityRole="header">
+            Record with one tap
+          </ThemedText>
+          <ThemedText themeColor="textSecondary">
             Open this link from a Shortcuts “Open URLs” action and Ramble starts recording straight away. On an iPhone
             with an Action Button, you can set the button to run that shortcut.
           </ThemedText>
@@ -48,14 +54,19 @@ export default function SettingsScreen() {
         </View>
 
         <Link href="/privacy" asChild>
-          <Pressable accessibilityRole="button" style={StyleSheet.flatten([card, styles.linkRow])}>
-            <ThemedText>Privacy</ThemedText>
-            <ThemedText themeColor="textSecondary">›</ThemedText>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Privacy"
+            style={StyleSheet.flatten([card, styles.linkRow])}>
+            <ThemedText type="bold">Privacy</ThemedText>
+            <Icon name="next" size={16} color={theme.textSecondary} />
           </Pressable>
         </Link>
 
         <Pressable accessibilityRole="button" onPress={confirmDelete} style={card}>
-          <ThemedText themeColor="record">Delete everything</ThemedText>
+          <ThemedText type="bold" themeColor="warning">
+            Delete everything
+          </ThemedText>
         </Pressable>
         {result && (
           <ThemedText type="small" themeColor="textSecondary" accessibilityRole="alert">
@@ -73,8 +84,15 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  body: { padding: Spacing.three, gap: Spacing.three, width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
-  card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.two },
-  linkRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  version: { textAlign: 'center' },
+  body: {
+    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.two,
+    gap: Spacing.three,
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
+  },
+  card: { padding: 20, borderRadius: Spacing.four, gap: Spacing.two },
+  linkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  version: { paddingTop: Spacing.two },
 });

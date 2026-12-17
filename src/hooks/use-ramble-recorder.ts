@@ -30,7 +30,7 @@ const OPTIONS: RecordingOptions = {
   web: { mimeType: 'audio/webm', bitsPerSecond: 64000 },
 };
 
-const WAVEFORM_BARS = 48;
+export const WAVEFORM_BARS = 48;
 
 export type RecorderMode = 'idle' | 'recording' | 'paused' | 'interrupted' | 'saving';
 
@@ -40,9 +40,12 @@ export function useRambleRecorder(onSaved: (noteId: string) => void) {
   const [durationMs, setDurationMs] = useState(0);
   const [levels, setLevels] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const noteId = useRef<string | null>(null);
+  const startedAt = useRef<Date | null>(null); // set while there's a recording to save
+  const starting = useRef(false);
 
   async function start() {
+    if (starting.current || startedAt.current) return; // a double tap would start a second recording over the first
+    starting.current = true;
     setError(null);
     try {
       const permission = await requestRecordingPermissionsAsync();
@@ -61,7 +64,7 @@ export function useRambleRecorder(onSaved: (noteId: string) => void) {
       const id = randomUUID();
       await recorder.prepareToRecordAsync({ ...OPTIONS, fileName: id });
       recorder.record();
-      noteId.current = id;
+      startedAt.current = new Date();
       setLevels([]);
       setDurationMs(0);
       setMode('recording');
@@ -69,6 +72,8 @@ export function useRambleRecorder(onSaved: (noteId: string) => void) {
     } catch (e) {
       setError(`Couldn't start recording: ${message(e)}`);
       setMode('idle');
+    } finally {
+      starting.current = false;
     }
   }
 
@@ -83,9 +88,9 @@ export function useRambleRecorder(onSaved: (noteId: string) => void) {
   }
 
   async function finish() {
-    const id = noteId.current;
-    if (!id) return;
-    noteId.current = null;
+    const createdAt = startedAt.current;
+    if (!createdAt) return;
+    startedAt.current = null;
     setMode('saving');
     const durationMs = recorder.getStatus().durationMillis;
     try {
@@ -107,8 +112,11 @@ export function useRambleRecorder(onSaved: (noteId: string) => void) {
       return;
     }
     try {
-      const saved = saveRecording(new File(uri), new Date(), durationMs);
-      if (!saved) return;
+      const saved = saveRecording(new File(uri), createdAt, durationMs);
+      if (!saved) {
+        setError("That was under a second, so it wasn't kept.");
+        return;
+      }
       kickQueue();
       onSaved(saved);
     } catch (e) {

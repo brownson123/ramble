@@ -126,8 +126,8 @@ The original says to force output through a single tool. Claude Sonnet 5.5 rejec
 
 | Screen | Purpose | Key elements |
 |---|---|---|
-| **Home** (tab) | Capture and find notes | Big record button, waveform and timer while recording, search box, feed of notes, each showing a status badge while it processes |
-| **Note** | Read and check | Processing state, then the reveal. Summary / To-dos / Transcript tabs, mini player pinned at the bottom. Tapping a line plays from that moment, and the transcript highlights each word as it's spoken. |
+| **Home** (tab) | Capture and find notes | Big record button that floods the screen red while recording (timer, live waveform, pause, stop), search box, feed of notes drawn with the shape of their audio, each showing its stage while it processes |
+| **Note** | Read and check | Processing state, then the reveal. Summary / To-dos / Transcript tabs, player pinned at the bottom: drag along the audio's shape to move, with a ring where each to-do was said. Delete and share in the header. Tapping a line plays from that moment, and the transcript highlights each word as it's spoken. |
 | **Inbox** (tab) | Act on to-dos | Today / Upcoming / Someday. Swipe right to complete, swipe left to snooze until tomorrow. A chip shows which note each to-do came from. |
 | **Settings** (gear on Home) | Trust and control | Delete everything, privacy page, the `ramble://record` link, version. Data export comes in Phase 2. |
 
@@ -136,7 +136,7 @@ The original says to force output through a single tool. Claude Sonnet 5.5 rejec
 - Tap to start and tap to stop. Pause and resume. A live waveform from audio levels, and an elapsed timer.
 - Mono AAC at ~64 kbps, saved in the app's document folder (not the cache, which the OS can clear).
 - Hard cap of 20 minutes. A warning appears at 19 minutes.
-- Recordings under 1 second are discarded as accidental taps.
+- Recordings under 1 second are discarded as accidental taps, with a message saying so.
 - Recording continues with the screen locked. Android shows the required notification.
 - Interruptions (a phone call, headphones unplugged, Bluetooth dropping): pause automatically, save what's recorded so far, and show a "Paused — tap to resume" state.
 - Opening `ramble://record` launches the app and starts recording straight away.
@@ -149,7 +149,7 @@ The original says to force output through a single tool. Claude Sonnet 5.5 rejec
 | `.aac` (raw stream) | readable | 120.43 s, because players guess its length |
 | `.aac` repackaged as `.m4a` | readable, all 100 s kept | 140.00 s |
 
-**Decision:** no chunks. Record raw `.aac`, then repackage it as `.m4a` when you tap stop (`src/lib/aac.ts`, about 5 ms for 3 minutes of audio). If the app died, the same step runs at the next launch. Still to do: kill the real app mid-recording on a physical iPhone and Android phone.
+**Decision:** no chunks. Record raw `.aac`, then repackage it as `.m4a` when you tap stop (`src/lib/aac.ts`, about 5 ms for 3 minutes of audio). If the app died, the same step runs at the next launch. Killing the real app 26 s into a recording in the iOS simulator kept all 26 s. Still to do: the same on a physical iPhone and Android phone.
 
 ### 4. Pipeline
 

@@ -13,6 +13,7 @@ export const notes = sqliteTable('notes', {
   id: text('id').primaryKey(), // uuid made on the phone; becomes the server request key
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   durationMs: integer('duration_ms').notNull(),
+  shape: text('shape', { mode: 'json' }).$type<number[]>(), // loudness over time, 0 to 1; see lib/aac.ts
   // Relative to the document directory: iOS can move the app's container on update.
   audioPath: text('audio_path').notNull(),
   status: text('status', { enum: NOTE_STATUSES }).notNull().default('recorded'),
